@@ -1,0 +1,138 @@
+html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auditoría de preparación · Para founders no técnicos</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+       background:#0b0f14;color:#e6edf3;min-height:100vh;
+       background-image:radial-gradient(800px 400px at 20% -10%,rgba(79,156,249,.12),transparent),
+                        radial-gradient(600px 300px at 100% 0%,rgba(45,212,191,.07),transparent);}
+  .wrap{max-width:760px;margin:0 auto;padding:40px 20px 80px}
+  .kicker{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#4f9cf9;font-weight:700}
+  h1{font-size:clamp(26px,5vw,36px);line-height:1.15;margin:10px 0 12px;letter-spacing:-.02em}
+  .lead{color:#8b9aab;font-size:15.5px;max-width:60ch;line-height:1.6;margin-bottom:28px}
+  .box{background:#131a22;border:1px solid #243040;border-radius:16px;padding:22px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  input[type=url]{flex:1;min-width:240px;background:#1a232d;border:1px solid #243040;color:#e6edf3;
+    border-radius:12px;padding:14px 16px;font-size:15px;font-family:inherit;outline:none}
+  input[type=url]:focus{border-color:#4f9cf9;box-shadow:0 0 0 3px rgba(79,156,249,.15)}
+  button{font-family:inherit;font-size:15px;font-weight:700;border-radius:12px;padding:14px 24px;
+    cursor:pointer;border:none;background:linear-gradient(135deg,#4f9cf9,#3b82f6);color:#fff;
+    white-space:nowrap;transition:.15s}
+  button:hover{transform:translateY(-1px)}
+  button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  .status{margin-top:18px;font-size:14px;color:#8b9aab;line-height:1.6}
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid #243040;border-top-color:#4f9cf9;
+    border-radius:50%;animation:spin .7s linear infinite;margin-right:8px;vertical-align:-2px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #report{margin-top:30px;display:none}
+  .card{background:#131a22;border:1px solid #243040;border-radius:16px;padding:24px}
+  .score{font-size:56px;font-weight:800;letter-spacing:-.04em;line-height:1;margin:0}
+  .score small{font-size:16px;color:#8b9aab;font-weight:600;margin-left:6px}
+  .verdict{display:inline-block;padding:5px 14px;border-radius:99px;font-size:12px;font-weight:800;
+    text-transform:uppercase;letter-spacing:.04em;margin:12px 0 6px}
+  .summary{color:#b9c7d6;font-size:15px;line-height:1.65;margin:8px 0 0}
+  .section-title{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:#8b9aab;
+    margin:28px 0 12px;font-weight:700}
+  .finding{border-left:3px solid #243040;padding:12px 16px;margin-bottom:10px;border-radius:8px;background:#1a232d}
+  .finding.high{border-left-color:#f87171}
+  .finding.medium{border-left-color:#fbbf24}
+  .finding.low{border-left-color:#34d399}
+  .finding h4{margin:0 0 4px;font-size:14.5px}
+  .finding p{margin:0;font-size:13.5px;color:#8b9aab;line-height:1.55}
+  .cat-scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:16px}
+  .cat{background:#1a232d;border-radius:10px;padding:12px}
+  .cat b{display:block;font-size:22px;letter-spacing:-.02em}
+  .cat span{font-size:11px;color:#8b9aab;text-transform:uppercase;letter-spacing:.05em}
+  .foot{margin-top:50px;font-size:12px;color:#5b6b7d;line-height:1.7;text-align:center}
+  .error{background:rgba(248,113,113,.1);border:1px solid #f87171;color:#f87171;padding:14px;border-radius:10px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">Auditoría para founders</div>
+  <h1>¿Tu app está lista para entregar o publicar?</h1>
+  <p class="lead">Pega la URL de tu app. Escaneamos seguridad, rendimiento y configuración, y te decimos en lenguaje claro qué revisar antes de mostrarla al mundo (o de pagarle al que la hizo).</p>
+
+  <div class="box">
+    <div class="row">
+      <input type="url" id="url" placeholder="https://tu-app.netlify.app" />
+      <button id="btn">Auditar mi app →</button>
+    </div>
+    <p class="status" id="status">Listo. La auditoría tarda 15–30 segundos.</p>
+  </div>
+
+  <div id="report"></div>
+
+  <div class="foot">
+    Tus datos no se almacenan. La URL se analiza en el momento y se descarta.<br>
+    Esta herramienta es una guía orientativa de buenas prácticas y no sustituye una auditoría de seguridad profesional.
+  </div>
+</div>
+
+<script>
+document.getElementById('btn').addEventListener('click', async () => {
+  const url = document.getElementById('url').value.trim();
+  const btn = document.getElementById('btn');
+  const status = document.getElementById('status');
+  const report = document.getElementById('report');
+
+  if (!url) { status.innerHTML = '<span style="color:#f87171">Pega una URL válida, por ejemplo https://mi-app.vercel.app</span>'; return; }
+
+  btn.disabled = true;
+  report.innerHTML = '';
+  status.innerHTML = '<span class="spinner"></span> Escaneando seguridad, rendimiento y configuración… (15–30 s)';
+
+  try {
+    const res = await fetch('/.netlify/functions/audit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Error en la auditoría');
+
+    renderReport(data);
+    status.textContent = 'Auditoría completada. Revisa los hallazgos abajo.';
+  } catch (e) {
+    status.innerHTML = '<span style="color:#f87171">No se pudo auditar: ' + e.message + '</span>';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function renderReport(data) {
+  const el = document.getElementById('report');
+  const v = data.verdict;
+  const color = v.level === 'ready' ? '#34d399' : v.level === 'caution' ? '#fbbf24' : v.level === 'high' ? '#fb923c' : '#f87171';
+  const bg = v.level === 'ready' ? 'rgba(52,211,153,.14)' : v.level === 'caution' ? 'rgba(251,191,36,.14)' : v.level === 'high' ? 'rgba(251,146,60,.14)' : 'rgba(248,113,113,.14)';
+
+  const findings = (data.findings || []).map(f => `
+    <div class="finding ${f.severity}">
+      <h4>${f.title}</h4>
+      <p>${f.explanation} <strong>Cómo arreglarlo:</strong> ${f.fix}</p>
+    </div>`).join('');
+
+  const cats = (data.categories || []).map(c => `
+    <div class="cat"><b style="color:${c.score >= 80 ? '#34d399' : c.score >= 50 ? '#fbbf24' : '#f87171'}">${c.score}</b><span>${c.label}</span></div>`).join('');
+
+  el.innerHTML = `
+    <div class="card">
+      <p class="score" style="color:${color}">${data.score}<small>/100</small></p>
+      <div class="verdict" style="color:${color};background:${bg};border:1px solid ${color}">${v.label}</div>
+      <p class="summary">${data.summary}</p>
+      <div class="cat-scores">${cats}</div>
+    </div>
+    <p class="section-title">Qué revisar antes de publicar o entregar</p>
+    ${findings || '<p style="color:#8b9aab;font-size:14px">No se detectaron problemas críticos en el escaneo automático.</p>'}
+  `;
+  el.style.display = 'block';
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+</body>
+</html>
