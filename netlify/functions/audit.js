@@ -14,7 +14,7 @@ exports.handler = async (event) => {
 
   const host = new URL(url).hostname.replace(/^www\./, '');
   const PAGESPEED_KEY = process.env.PAGESPEED_API_KEY; 
-  const GROQ_KEY = process.env.GROQ_API_KEY; // <-- Nueva variable
+  const GROQ_KEY = process.env.GROQ_API_KEY;
 
   const fetchWithTimeout = (url, options = {}) => {
     const controller = new AbortController();
@@ -57,7 +57,7 @@ exports.handler = async (event) => {
       ${JSON.stringify(raw, null, 2)}
     `;
 
-    // Llamada a Groq usando el modelo Llama 3 (Gratis y rápido)
+    // Llamada a Groq con el modelo actualizado
     const llmRes = await fetchWithTimeout(`https://api.groq.com/openai/v1/chat/completions`, {
       method: 'POST',
       headers: { 
@@ -65,7 +65,7 @@ exports.handler = async (event) => {
         'Authorization': `Bearer ${GROQ_KEY}`
       },
       body: JSON.stringify({
-        model: 'llama3-8b-8192',
+        model: 'openai/gpt-oss-20b',
         messages: [{ role: 'user', content: promptText }],
         response_format: { type: "json_object" },
         temperature: 0.3
