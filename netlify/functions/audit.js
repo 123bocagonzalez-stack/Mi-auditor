@@ -1,4 +1,3 @@
-javascript
 // netlify/functions/audit.js
 exports.handler = async (event) => {
   const headers = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' };
@@ -8,42 +7,41 @@ exports.handler = async (event) => {
   let url;
   try {
     ({ url } = JSON.parse(event.body));
-    new URL(url); // valida formato
+    new URL(url);
   } catch (e) {
     return { statusCode: 400, headers, body: JSON.stringify({ error: 'URL inválida' }) };
   }
 
   const host = new URL(url).hostname.replace(/^www\./, '');
   const PAGESPEED_KEY = process.env.PAGESPEED_API_KEY; 
-  const GEMINI_KEY = process.env.GEMINI_API_KEY; // <-- Nueva variable
+  const GEMINI_KEY = process.env.GEMINI_API_KEY;
+
+  // Aumentamos el tiempo de espera interno a 20 segundos por si Google demora
+  const fetchWithTimeout = (url, options = {}) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    return fetch(url, { ...options, signal: controller.signal })
+      .finally(() => clearTimeout(timeout));
+  };
 
   try {
-    // 1. Llamadas en paralelo a las APIs gratuitas
     const [psiRes, obsRes] = await Promise.allSettled([
-      fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(url)}&strategy=mobile&key=${PAGESPEED_KEY}`),
-      fetch(`https://observatory-api.mdn.mozilla.net/api/v2/scan?host=${encodeURIComponent(host)}`, { method: 'POST' })
+      fetchWithTimeout(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(url)}&strategy=mobile&key=${PAGESPEED_KEY}`),
+      fetchWithTimeout(`https://observatory-api.mdn.mozilla.net/api/v2/scan?host=${encodeURIComponent(host)}&v=3.6`, { method: 'POST' })
     ]);
 
     let psi = null, obs = null;
     if (psiRes.status === 'fulfilled' && psiRes.value.ok) psi = await psiRes.value.json();
     if (obsRes.status === 'fulfilled' && obsRes.value.ok) obs = await obsRes.value.json();
 
-    // 2. Consolidar datos crudos
-    const psiScore = psi?.lighthouseResult?.categories?.performance?.score;
-    const psiSeo = psi?.lighthouseResult?.categories?.seo?.score;
-    const obsScore = obs?.score;
-    const obsGrade = obs?.grade;
-
     const raw = {
       url,
-      performance_score: psiScore != null ? Math.round(psiScore * 100) : null,
-      seo_score: psiSeo != null ? Math.round(psiSeo * 100) : null,
-      observatory_score: obsScore ?? null,
-      observatory_grade: obsGrade ?? null,
-      observatory_tests: obs?.tests ? Object.entries(obs.tests).map(([k, v]) => ({ name: k, pass: v.pass })) : []
+      performance_score: psi?.lighthouseResult?.categories?.performance?.score != null ? Math.round(psi.lighthouseResult.categories.performance.score * 100) : null,
+      seo_score: psi?.lighthouseResult?.categories?.seo?.score != null ? Math.round(psi.lighthouseResult.categories.seo.score * 100) : null,
+      observatory_score: obs?.score ?? null,
+      observatory_grade: obs?.grade ?? null,
     };
 
-    // 3. Llamar a la IA GRATUITA de Google (Gemini)
     const promptText = `
       Eres un consultor que traduce auditorías técnicas a lenguaje de negocio para founders no técnicos.
       Devuelve SOLO JSON válido con esta forma exacta:
@@ -60,30 +58,30 @@ exports.handler = async (event) => {
       ${JSON.stringify(raw, null, 2)}
     `;
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_KEY}`;
+    // Modelo actualizado a gemini-2.0-flash (compatible con la API v1beta)
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_KEY}`;
     
-    const llmRes = await fetch(geminiUrl, {
+    const llmRes = await fetchWithTimeout(geminiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: promptText }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.3
-        }
+        generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
       })
     });
 
-    if (!llmRes.ok) throw new Error('Error del LLM');
-    const llmData = await llmRes.json();
+    if (!llmRes.ok) {
+      const errText = await llmRes.text();
+      throw new Error(`Error de Gemini (${llmRes.status}): ${errText}`);
+    }
     
-    // Extraer el JSON de la respuesta de Gemini
+    const llmData = await llmRes.json();
     const textResponse = llmData.candidates[0].content.parts[0].text;
     const parsed = JSON.parse(textResponse);
 
     return { statusCode: 200, headers, body: JSON.stringify(parsed) };
   } catch (e) {
     console.error(e);
-    return { statusCode: 500, headers, body: JSON.stringify({ error: 'No se pudo completar la auditoría. Intenta de nuevo.' }) };
+    return { statusCode: 500, headers, body: JSON.stringify({ error: 'No se pudo completar la auditoría: ' + e.message }) };
   }
 };
