@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Auditoría de preparación · Para founders no técnicos</title>
-<!-- SDK de PayPal con tu Client ID integrado -->
+<!-- SDK de PayPal con tu Client ID de Sandbox -->
 <script src="https://www.paypal.com/sdk/js?client-id=BAA2JokkZmYCod4ToAEs0NEjK8reY8czUHkFlIw3H279VNrl4icao-WBgpT4-X2BKbqIXyf8AiPL7dy7HY&currency=USD"></script>
 <!-- Librería para generar el PDF -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -140,7 +140,7 @@ function renderReport(data, url) {
   const bg = v.level === 'ready' ? 'rgba(52,211,153,.14)' : v.level === 'caution' ? 'rgba(251,191,36,.14)' : v.level === 'high' ? 'rgba(251,146,60,.14)' : 'rgba(248,113,113,.14)';
 
   const parametrosUrl = new URLSearchParams(window.location.search);
-  const yaPago = parametrosUrl.get('pago') === 'exitoso';
+  const orderID = parametrosUrl.get('order'); 
 
   const hallazgos = (data.findings || []).map(f => `
     <div class="finding ${f.severity}">
@@ -151,9 +151,10 @@ function renderReport(data, url) {
   const categorias = (data.categories || []).map(c => `
     <div class="cat"><b style="color:${c.score >= 80 ? '#34d399' : c.score >= 50 ? '#fbbf24' : '#f87171'}">${c.score}</b><span>${c.label}</span></div>`).join('');
 
-  if (yaPago) {
+  // Función que muestra el informe completo
+  const mostrarInformeCompleto = () => {
     el.innerHTML = `
-      <div class="card" id="pdf-content">
+      <div class="card" id="pdf-content" style="background-color: #131a22 !important;">
         <p class="score" style="color:${color}">${data.score}<small>/100</small></p>
         <div class="verdict" style="color:${color};background:${bg};border:1px solid ${color}">${v.label}</div>
         <p class="summary">${data.summary}</p>
@@ -167,68 +168,81 @@ function renderReport(data, url) {
       </div>
     `;
     
+    // CONFIGURACIÓN MEJORADA DEL PDF
     document.getElementById('btnDownloadPdf').addEventListener('click', () => {
       const element = document.getElementById('pdf-content');
-      html2pdf().set({ margin: 0.5, filename: 'informe-auditoria.pdf', 
-        html2canvas: { scale: 2, backgroundColor: '#131a22' }, 
-        jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' } }).from(element).save();
+      
+      const opt = {
+        margin:       0.5,
+        filename:     'informe-auditoria.pdf',
+        image:        { type: 'jpeg', quality: 1 },
+        html2canvas:  { 
+          scale: 2, 
+          backgroundColor: '#131a22', 
+          useCORS: true,
+          scrollY: 0, 
+          scrollX: 0,
+          logging: false
+        },
+        jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+      };
+      
+      html2pdf().set(opt).from(element).save();
     });
 
-  } else {
+    el.style.display = 'block';
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  // Función que muestra el muro de pago
+  const mostrarMuroDePago = () => {
     el.innerHTML = `
       <div class="card">
         <p class="score" style="color:${color}">${data.score}<small>/100</small></p>
         <div class="verdict" style="color:${color};background:${bg};border:1px solid ${color}">${v.label}</div>
         <p class="summary">${data.summary}</p>
       </div>
-      
       <div class="paywall">
         <div class="card paywall-content">
           <p class="section-title">Qué revisar antes de publicar o entregar</p>
-          ${hallazgos || '<p>No se detectaron problemas.</p>'}
+          ${hallazgos}
         </div>
         <div class="paywall-overlay">
           <h3>🔒 Informe bloqueado</h3>
-          <p>Desbloquea el análisis detallado con las soluciones paso a paso para arreglar tu app.</p>
-          <!-- Contenedor del botón de PayPal -->
+          <p>Desbloquea el análisis detallado con las soluciones paso a paso.</p>
           <div id="paypal-button-container"></div>
         </div>
       </div>
     `;
-
-    // Renderizar el botón de PayPal
+    
     paypal.Buttons({
-      style: {
-        shape: 'rect',
-        color: 'gold',
-        layout: 'vertical',
-        label: 'paypal'
-      },
-      createOrder: function(data, actions) {
-        return actions.order.create({
-          purchase_units: [{
-            description: "Informe de Auditoría Web Completo",
-            amount: {
-              currency_code: "USD",
-              value: "5.00"
-            }
-          }]
-        });
-      },
-      onApprove: function(data, actions) {
-        return actions.order.capture().then(function(orderData) {
-          window.location.href = '/?pago=exitoso';
-        });
-      },
-      onError: function(err) {
-        console.error('Error en PayPal:', err);
-        alert('Hubo un error con el pago. Por favor, intenta de nuevo.');
+      createOrder: (data, actions) => actions.order.create({ 
+        purchase_units: [{ amount: { currency_code: "USD", value: "5.00" } }] 
+      }),
+      onApprove: (data, actions) => actions.order.capture().then(() => {
+        window.location.href = `/?order=${data.orderID}`;
+      }),
+      onError: (err) => {
+        console.error(err);
+        alert('Hubo un error con el pago. Intenta de nuevo.');
       }
     }).render('#paypal-button-container');
+    
+    el.style.display = 'block';
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  // Lógica principal de verificación
+  if (orderID) {
+    fetch(`/.netlify/functions/verify?order=${orderID}`)
+      .then(res => res.json())
+      .then(result => {
+        if (result.valid) mostrarInformeCompleto();
+        else mostrarMuroDePago();
+      }).catch(() => mostrarMuroDePago());
+  } else {
+    mostrarMuroDePago();
   }
-  
-  el.style.display = 'block';
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 </script>
 </body>
