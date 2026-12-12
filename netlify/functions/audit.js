@@ -14,9 +14,8 @@ exports.handler = async (event) => {
 
   const host = new URL(url).hostname.replace(/^www\./, '');
   const PAGESPEED_KEY = process.env.PAGESPEED_API_KEY; 
-  const GEMINI_KEY = process.env.GEMINI_API_KEY;
+  const GROQ_KEY = process.env.GROQ_API_KEY; // <-- Nueva variable
 
-  // Aumentamos el tiempo de espera interno a 20 segundos por si Google demora
   const fetchWithTimeout = (url, options = {}) => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 20000);
@@ -58,25 +57,28 @@ exports.handler = async (event) => {
       ${JSON.stringify(raw, null, 2)}
     `;
 
-    // Modelo actualizado a gemini-2.0-flash (compatible con la API v1beta)
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_KEY}`;
-    
-    const llmRes = await fetchWithTimeout(geminiUrl, {
+    // Llamada a Groq usando el modelo Llama 3 (Gratis y rápido)
+    const llmRes = await fetchWithTimeout(`https://api.groq.com/openai/v1/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${GROQ_KEY}`
+      },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: promptText }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
+        model: 'llama3-8b-8192',
+        messages: [{ role: 'user', content: promptText }],
+        response_format: { type: "json_object" },
+        temperature: 0.3
       })
     });
 
     if (!llmRes.ok) {
       const errText = await llmRes.text();
-      throw new Error(`Error de Gemini (${llmRes.status}): ${errText}`);
+      throw new Error(`Error de Groq (${llmRes.status}): ${errText}`);
     }
     
     const llmData = await llmRes.json();
-    const textResponse = llmData.candidates[0].content.parts[0].text;
+    const textResponse = llmData.choices[0].message.content;
     const parsed = JSON.parse(textResponse);
 
     return { statusCode: 200, headers, body: JSON.stringify(parsed) };
